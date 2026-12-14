@@ -16,6 +16,10 @@ public sealed partial class MiniPanelViewModel : ObservableObject
     private bool _isBusy;
     private bool _isLoading;
     private bool _sessionBusy;
+    private string? _lastStatsError;
+    private bool _hasLoadedOnce;
+    private DateTimeOffset _lastSessionCheck;
+    private static readonly TimeSpan SessionCacheTtl = TimeSpan.FromSeconds(3);
 
     public ObservableCollection<ContainerItemViewModel> Containers { get; } = new();
 
@@ -67,22 +71,32 @@ public sealed partial class MiniPanelViewModel : ObservableObject
             }
 
             var list = await _containers.ListAsync();
-            IReadOnlyDictionary<string, ContainerStats> stats;
-            try
-            {
-                stats = await _containers.GetStatsAsync();
-            }
-            catch (Exception ex)
-            {
-                stats = new Dictionary<string, ContainerStats>();
-                global::WSLCC_App.App.WriteLog($"迷你面板统计获取失败：{ex}");
-            }
 
-            Merge(list);
-            foreach (var item in Containers)
+            // 首次加载才等统计；后续刷新由 RefreshStatsAsync 承担，避免重复请求。
+            if (!_hasLoadedOnce)
             {
-                stats.TryGetValue(item.Source.Name, out var stat);
-                item.UpdateStats(stat);
+                IReadOnlyDictionary<string, ContainerStats> stats;
+                try
+                {
+                    stats = await _containers.GetStatsAsync();
+                }
+                catch (Exception ex)
+                {
+                    stats = new Dictionary<string, ContainerStats>();
+                    LogStatsError(ex);
+                }
+
+                Merge(list);
+                foreach (var item in Containers)
+                {
+                    stats.TryGetValue(item.Source.Name, out var stat);
+                    item.UpdateStats(stat);
+                }
+                _hasLoadedOnce = true;
+            }
+            else
+            {
+                Merge(list);
             }
 
             HasContainers = Containers.Count > 0;
@@ -104,13 +118,26 @@ public sealed partial class MiniPanelViewModel : ObservableObject
         }
     }
 
+    private void LogStatsError(Exception ex)
+    {
+        if (ex.Message == _lastStatsError) return;
+        _lastStatsError = ex.Message;
+        global::WSLCC_App.App.WriteLog($"迷你面板统计获取失败：{ex}");
+    }
+
+    private bool _statsRefreshing;
+
     public async Task RefreshStatsAsync()
     {
         // 会话未运行时不做容器查询，否则会隐式把会话重新拉起。
         if (!IsSessionRunning) return;
+        // 上一次统计还没回来就跳过本轮，避免 3 秒定时器叠加请求。
+        if (_statsRefreshing) return;
+        _statsRefreshing = true;
         try
         {
             var stats = await _containers.GetStatsAsync();
+            _lastStatsError = null;
             foreach (var item in Containers)
             {
                 stats.TryGetValue(item.Source.Name, out var stat);
@@ -119,21 +146,36 @@ public sealed partial class MiniPanelViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            global::WSLCC_App.App.WriteLog($"迷你面板统计刷新失败：{ex}");
+            LogStatsError(ex);
+        }
+        finally
+        {
+            _statsRefreshing = false;
         }
     }
 
-    private async Task<bool> DetectSessionAsync()
+    private bool _hasSessionProbe;
+    private bool _cachedSessionRunning;
+
+    private async Task<bool> DetectSessionAsync(bool force = false)
     {
+        // 短暂缓存会话探测结果：展开面板时 LoadAsync 与定时器会连续触发，
+        // 每次都跑一次 wslc system session list 没有必要。
+        if (!force && _hasSessionProbe && DateTimeOffset.UtcNow - _lastSessionCheck < SessionCacheTtl)
+            return _cachedSessionRunning;
+
         try
         {
             var sessions = await _host.System.ListSessionsAsync();
-            return sessions.Count > 0;
+            _cachedSessionRunning = sessions.Count > 0;
         }
         catch
         {
-            return false;
+            _cachedSessionRunning = false;
         }
+        _hasSessionProbe = true;
+        _lastSessionCheck = DateTimeOffset.UtcNow;
+        return _cachedSessionRunning;
     }
 
     public Task ToggleSessionAsync() => IsSessionRunning ? StopSessionAsync() : StartSessionAsync();
@@ -151,6 +193,7 @@ public sealed partial class MiniPanelViewModel : ObservableObject
             await _containers.ListAsync();
             var ready = await WaitForSessionAsync();
             IsSessionRunning = ready;
+            _lastSessionCheck = DateTimeOffset.UtcNow;
             StatusText = ready ? L.Get("MiniPanel.SessionStarted") : L.Get("MiniPanel.SessionStartSlow");
             await LoadAsync();
         }
@@ -177,6 +220,8 @@ public sealed partial class MiniPanelViewModel : ObservableObject
             await _host.System.TerminateSessionsAsync();
             // 终止后立即判定为已停止：不再调用容器列表，否则会隐式把会话重新拉起。
             IsSessionRunning = false;
+            _lastSessionCheck = DateTimeOffset.UtcNow;
+            _hasLoadedOnce = false;
             ClearContainers();
             SummaryText = string.Empty;
             StatusText = L.Get("MiniPanel.SessionStopped");
@@ -211,7 +256,8 @@ public sealed partial class MiniPanelViewModel : ObservableObject
     }
 
     private void Merge(IReadOnlyList<ContainerItem> list)
-    {        var byName = Containers.ToDictionary(x => x.Source.Name, StringComparer.OrdinalIgnoreCase);
+    {
+        var byName = Containers.ToDictionary(x => x.Source.Name, StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in list)
         {

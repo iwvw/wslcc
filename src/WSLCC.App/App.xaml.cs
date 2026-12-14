@@ -87,11 +87,18 @@ public partial class App : Application
         _window = new MainWindow();
         Main = (MainWindow)_window;
         _window.Activate();
+        var onboardingPending = !await WslcHost.Default.Settings.GetOnboardingCompletedAsync().ConfigureAwait(false);
+        if (onboardingPending)
+        {
+            // 初始化未完成时不缩到托盘，否则用户看不到引导。
+            Main?.DispatcherQueue.TryEnqueue(() => Main?.ShowOnboarding());
+        }
         _ = ApplySessionFromSettingsAsync();
         _ = RestoreContainersIfEnabledAsync();
         _ = AutoCheckUpdateAsync();
         _ = MigrateLegacyComposeAsync();
-        _ = ApplyStartMinimizedAsync();
+        if (!onboardingPending)
+            _ = ApplyStartMinimizedAsync();
     }
 
     private static bool TryAcquireSingleInstance()
@@ -122,7 +129,24 @@ public partial class App : Application
         Main?.DispatcherQueue.TryEnqueue(() => Main?.ShowAndActivate());
     }
 
-    private async Task ApplyStartMinimizedAsync()
+    public static void ResetOnboarding()
+    {
+        try
+        {
+            _ = WslcHost.Default.Settings.SetOnboardingCompletedAsync(false);
+        }
+        catch (Exception ex)
+        {
+            WriteLog($"重置初始化状态失败：{ex}");
+        }
+    }
+
+    public static void ShowOnboarding()
+    {
+        Main?.DispatcherQueue.TryEnqueue(() => Main?.ShowOnboarding());
+    }
+
+    private static async Task ApplyStartMinimizedAsync()
     {
         try
         {

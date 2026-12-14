@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="WSLCC.App.Pages.OnboardingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:WSLCC.App.ViewModels"
+    mc:Ignorable="d"
+    x:DataType="vm:OnboardingViewModel">
+
+    <Grid x:Name="RootGrid" Padding="32,24,32,24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="6">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="欢迎使用 WSLCC" />
+            <TextBlock
+                Style="{StaticResource BodyTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="先选择托管方式，再完成 WSL 容器的安装与检查。"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="16">
+
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Padding="16" Style="{StaticResource CardStyle}">
+                        <StackPanel Spacing="10">
+                            <RadioButton
+                                x:Name="ManageInstalledRadio"
+                                Checked="Mode_Checked"
+                                Content="管理已安装程序"
+                                GroupName="HostingMode" />
+                            <TextBlock
+                                Style="{StaticResource SecondaryForegroundTextStyle}"
+                                Text="检测本机已有的 WSL 容器，只做状态展示与配置调整，不接管安装和卸载。适合已经自己维护 WSL 的用户。"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Grid.Column="1" Padding="16" Style="{StaticResource CardStyle}">
+                        <StackPanel Spacing="10">
+                            <RadioButton
+                                x:Name="FullHostingRadio"
+                                Checked="Mode_Checked"
+                                Content="全盘托管"
+                                GroupName="HostingMode" />
+                            <TextBlock
+                                Style="{StaticResource SecondaryForegroundTextStyle}"
+                                Text="由 WSLCC 负责安装、升级、卸载、系统组件启用、数据迁移与备份恢复。适合希望一站式管理的用户。"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <Grid x:Name="FullHostingPanel" Padding="16" Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="14">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="托管流程" />
+
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Steps, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:OnboardingStep">
+                                    <Grid Margin="0,0,0,10" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border
+                                            Width="24"
+                                            Height="24"
+                                            VerticalAlignment="Top"
+                                            Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                            CornerRadius="12">
+                                            <TextBlock
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                Text="{x:Bind Index}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" />
+                                            <TextBlock
+                                                Style="{StaticResource SecondaryForegroundTextStyle}"
+                                                Text="{x:Bind Description}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            Style="{StaticResource SecondaryForegroundTextStyle}"
+                                            Text="{x:Bind State}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.StatusText, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.VersionText, Mode=OneWay}" />
+                            <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.DetailText, Mode=OneWay}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.HealthText, Mode=OneWay}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ProgressBar
+                            IsIndeterminate="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+
+                        <InfoBar
+                            IsClosable="False"
+                            IsOpen="{x:Bind ViewModel.RebootRequired, Mode=OneWay}"
+                            Message="{x:Bind ViewModel.RebootHintText, Mode=OneWay}"
+                            Severity="Warning"
+                            Title="需要重启" />
+
+                        <InfoBar
+                            IsClosable="True"
+                            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                            Message="{x:Bind ViewModel.ErrorText, Mode=OneWay}"
+                            Severity="Error"
+                            Title="操作失败" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                Command="{x:Bind ViewModel.EnableComponentsCommand}"
+                                Content="启用系统组件"
+                                IsEnabled="{x:Bind ViewModel.ComponentsEnabled, Mode=OneWay, Converter={StaticResource InverseBool}}" />
+                            <Button
+                                Command="{x:Bind ViewModel.InstallCommand}"
+                                Content="安装 WSL 容器"
+                                IsEnabled="{x:Bind ViewModel.PackageInstalled, Mode=OneWay, Converter={StaticResource InverseBool}}" />
+                            <Button Command="{x:Bind ViewModel.RefreshCommand}" Content="重新检测" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <Grid x:Name="ManageInstalledPanel" Padding="16" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+                    <StackPanel Spacing="10">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="当前环境" />
+                        <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.VersionText, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.DetailText, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource SecondaryForegroundTextStyle}" Text="{x:Bind ViewModel.HealthText, Mode=OneWay}" TextWrapping="Wrap" />
+                        <Button Command="{x:Bind ViewModel.RefreshCommand}" Content="重新检测" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource SecondaryForegroundTextStyle}"
+                Text="托管模式之后可在设置页修改。"
+                TextWrapping="Wrap" />
+            <Button
+                Grid.Column="1"
+                Click="Skip_Click"
+                Content="稍后再说" />
+            <Button
+                Grid.Column="2"
+                Click="Continue_Click"
+                Content="完成"
+                Style="{StaticResource AccentButtonStyle}" />
+        </Grid>
+    </Grid>
+</Page>

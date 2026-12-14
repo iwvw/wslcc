@@ -175,12 +175,9 @@
                 </ListView.ItemContainerStyle>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:ContainerItemViewModel">
-                        <Border
+                        <Grid
                             Padding="10,8"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6">
+                            Style="{StaticResource PanelCardStyle}">
                             <Grid ColumnSpacing="8" RowSpacing="2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="14" />
@@ -281,7 +278,7 @@
                                     TextWrapping="NoWrap"
                                     Text="{x:Bind ResourceText, Mode=OneWay}" />
                             </Grid>
-                        </Border>
+                        </Grid>
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>

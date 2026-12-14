@@ -15,6 +15,9 @@ public partial class HomeViewModel : ObservableObject
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
+    public partial bool IsWslBusy { get; set; }
+
+    [ObservableProperty]
     public partial string WslcVersion { get; set; }
 
     [ObservableProperty]
@@ -223,7 +226,7 @@ public partial class HomeViewModel : ObservableObject
         var reparse = text.Contains("800701c0", StringComparison.OrdinalIgnoreCase)
             || text.Contains("不受信任的装入点", StringComparison.OrdinalIgnoreCase)
             || text.Contains("untrusted mount point", StringComparison.OrdinalIgnoreCase);
-        if (reparse || WslcPathDiagnostics.DetectUntrustedReparsePoints(WslcPathDiagnostics.SettingsDirectory).Count > 0)
+        if (reparse || WslcStorageLocations.DetectReparsePoints().Count > 0)
         {
             GuidanceSteps.Add(L.Get("Home.GuidanceReparse"));
         }
@@ -248,6 +251,96 @@ public partial class HomeViewModel : ObservableObject
         GuidanceSteps.Add(L.Get("Home.GuidanceRetry"));
 
         HasGuidance = true;
+    }
+
+    public async Task ShutdownWslAsync()
+    {
+        if (IsWslBusy) return;
+        IsWslBusy = true;
+        HasError = false;
+        HasStatus = false;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await _host.System.ShutdownWslAsync();
+            // 不调用 LoadAsync()，避免 wslc 命令立刻再次拉起 WSL 虚拟机。
+            SessionList.Clear();
+            ActiveSessions = "0";
+            RunningContainersCount = "0";
+            StatusMessage = "WSL 已彻底退出，所有容器会话与虚拟机已关闭。";
+            HasStatus = true;
+            await _host.Audit.RecordAsync("wsl", "shutdown", "wsl --shutdown", true, null, sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            HasError = true;
+            await _host.Audit.RecordAsync("wsl", "shutdown", "wsl --shutdown", false, ex.Message, sw.ElapsedMilliseconds);
+        }
+        finally
+        {
+            IsWslBusy = false;
+        }
+    }
+
+    public async Task StartWslAsync()
+    {
+        if (IsWslBusy) return;
+        IsWslBusy = true;
+        HasError = false;
+        HasStatus = false;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await _host.System.StartWslAsync();
+            var ready = await WaitForSessionReadyAsync();
+            await LoadAsync();
+            StatusMessage = ready
+                ? "WSL 已启动并就绪。"
+                : "已发送启动指令，WSL 正在后台初始化，请稍后刷新查看状态。";
+            HasStatus = true;
+            await _host.Audit.RecordAsync("wsl", "start", null, true, null, sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            HasError = true;
+            await _host.Audit.RecordAsync("wsl", "start", null, false, ex.Message, sw.ElapsedMilliseconds);
+        }
+        finally
+        {
+            IsWslBusy = false;
+        }
+    }
+
+    public async Task RestartWslAsync()
+    {
+        if (IsWslBusy) return;
+        IsWslBusy = true;
+        HasError = false;
+        HasStatus = false;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            await _host.System.RestartWslAsync();
+            var ready = await WaitForSessionReadyAsync();
+            await LoadAsync();
+            StatusMessage = ready
+                ? "WSL 已彻底重启并恢复就绪。"
+                : "WSL 已重启，容器会话仍在恢复中，请稍后刷新。";
+            HasStatus = true;
+            await _host.Audit.RecordAsync("wsl", "restart", "wsl --shutdown + start", true, null, sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            HasError = true;
+            await _host.Audit.RecordAsync("wsl", "restart", "wsl --shutdown + start", false, ex.Message, sw.ElapsedMilliseconds);
+        }
+        finally
+        {
+            IsWslBusy = false;
+        }
     }
 
     public async Task TerminateSessionsAsync()

@@ -7,8 +7,10 @@ public interface IWslcHistoryService
 {
     Task RecordPullAsync(string imageRef, bool success, string? error, DateTimeOffset startedAt, DateTimeOffset? finishedAt);
     Task<IReadOnlyList<PullHistoryEntry>> QueryPullsAsync(int limit = 100);
+    Task<long> CountPullsAsync();
     Task RecordContainerSnapshotAsync(IReadOnlyList<ContainerItem> items);
     Task<IReadOnlyList<ContainerSnapshotEntry>> QueryLatestSnapshotsAsync(int limit = 100);
+    Task<long> CountSnapshotsAsync();
 }
 
 public sealed class WslcHistoryService : IWslcHistoryService
@@ -28,6 +30,9 @@ public sealed class WslcHistoryService : IWslcHistoryService
     public Task<IReadOnlyList<PullHistoryEntry>> QueryPullsAsync(int limit = 100)
         => _pullHistory.QueryAsync(limit);
 
+    public Task<long> CountPullsAsync()
+        => _pullHistory.CountAsync();
+
     public Task RecordContainerSnapshotAsync(IReadOnlyList<ContainerItem> items)
     {
         var now = DateTimeOffset.Now;
@@ -37,4 +42,7 @@ public sealed class WslcHistoryService : IWslcHistoryService
 
     public Task<IReadOnlyList<ContainerSnapshotEntry>> QueryLatestSnapshotsAsync(int limit = 100)
         => _snapshots.QueryLatestAsync(limit);
+
+    public Task<long> CountSnapshotsAsync()
+        => _snapshots.CountAsync();
 }

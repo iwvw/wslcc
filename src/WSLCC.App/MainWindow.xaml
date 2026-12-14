@@ -57,9 +57,11 @@
         <NavigationView
             x:Name="NavView"
             Grid.Row="1"
+            Background="Transparent"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="True"
             OpenPaneLength="200"
+            PaneDisplayMode="Left"
             SelectionChanged="NavView_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem
@@ -118,7 +120,17 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
-<Frame x:Name="NavFrame" />
+<Frame x:Name="NavFrame">
+                <Frame.ContentTransitions>
+                    <TransitionCollection>
+                        <NavigationThemeTransition>
+                            <NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                                <EntranceNavigationTransitionInfo />
+                            </NavigationThemeTransition.DefaultNavigationTransitionInfo>
+                        </NavigationThemeTransition>
+                    </TransitionCollection>
+                </Frame.ContentTransitions>
+            </Frame>
             </NavigationView>
         </Grid>
 </Window>

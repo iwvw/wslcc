@@ -67,6 +67,9 @@ public interface IWslcSystemService
 {
     Task<IReadOnlyList<WslcSessionInfo>> ListSessionsAsync(CancellationToken ct = default);
     Task TerminateSessionsAsync(CancellationToken ct = default);
+    Task ShutdownWslAsync(CancellationToken ct = default);
+    Task StartWslAsync(CancellationToken ct = default);
+    Task RestartWslAsync(CancellationToken ct = default);
     Task<ResourceQuota> GetResourceQuotaAsync(CancellationToken ct = default);
 }
 
@@ -100,6 +103,72 @@ public sealed class WslcSystemService : IWslcSystemService
 
     public Task TerminateSessionsAsync(CancellationToken ct = default)
         => _runner.RunAsync(["system", "session", "terminate"], ct: ct);
+
+    public async Task ShutdownWslAsync(CancellationToken ct = default)
+    {
+        // 先尝试优雅终止 wslc 会话，再执行 wsl --shutdown 彻底关闭 WSL 虚拟机与全部发行版。
+        try
+        {
+            using var termCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            termCts.CancelAfter(TimeSpan.FromSeconds(5));
+            await _runner.RunAsync(
+                ["system", "session", "terminate"],
+                new WslcRunner.RunOptions(CheckOutputForErrors: false),
+                termCts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+
+        await RunWslExeAsync(["--shutdown"], ct).ConfigureAwait(false);
+    }
+
+    public async Task StartWslAsync(CancellationToken ct = default)
+    {
+        // 通过 wslc list 隐式拉起 WSL 与容器会话（无需依赖已安装 Linux 发行版）。
+        await _runner.RunAsync(
+            ["list", "--format", "json"],
+            new WslcRunner.RunOptions(CheckOutputForErrors: false),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task RestartWslAsync(CancellationToken ct = default)
+    {
+        await ShutdownWslAsync(ct).ConfigureAwait(false);
+        await Task.Delay(1500, ct).ConfigureAwait(false);
+        await StartWslAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task RunWslExeAsync(IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "wsl.exe",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
+
+        using var process = System.Diagnostics.Process.Start(psi)
+            ?? throw new InvalidOperationException("无法启动 wsl.exe。");
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = process.StandardError.ReadToEndAsync(ct);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        var stdout = (await stdoutTask.ConfigureAwait(false)).Replace("\0", string.Empty).Trim();
+        var stderr = (await stderrTask.ConfigureAwait(false)).Replace("\0", string.Empty).Trim();
+
+        if (process.ExitCode != 0)
+        {
+            var detail = !string.IsNullOrWhiteSpace(stderr) ? stderr : stdout;
+            throw new InvalidOperationException(
+                string.IsNullOrWhiteSpace(detail)
+                    ? $"wsl.exe {string.Join(' ', args)} 执行失败（退出码 {process.ExitCode}）。"
+                    : detail);
+        }
+    }
 
     public async Task<ResourceQuota> GetResourceQuotaAsync(CancellationToken ct = default)
     {

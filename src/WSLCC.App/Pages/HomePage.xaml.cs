@@ -48,6 +48,39 @@ public sealed partial class HomePage : Page
         }
     }
 
+    private async void StartWsl_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+        => await ViewModel.StartWslAsync();
+
+    private async void RestartWsl_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        var confirm = new ContentDialog
+        {
+            Title = "确认重启 WSL？",
+            Content = "将执行 wsl --shutdown 彻底关闭当前 WSL 虚拟机与所有运行中的容器及发行版，然后重新启动 WSL 容器会话。",
+            PrimaryButtonText = "确认重启",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+        if (await confirm.ShowAsync() == ContentDialogResult.Primary)
+            await ViewModel.RestartWslAsync();
+    }
+
+    private async void ShutdownWsl_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        var confirm = new ContentDialog
+        {
+            Title = "确认彻底退出 WSL？",
+            Content = "将终止所有容器会话并执行 wsl --shutdown，彻底关闭 WSL 2 虚拟机及所有正在运行的 Linux 发行版并释放内存。",
+            PrimaryButtonText = "彻底退出",
+            CloseButtonText = "取消",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot,
+        };
+        if (await confirm.ShowAsync() == ContentDialogResult.Primary)
+            await ViewModel.ShutdownWslAsync();
+    }
+
     private async void StartSessions_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
         => await ViewModel.StartSessionsAsync();
 

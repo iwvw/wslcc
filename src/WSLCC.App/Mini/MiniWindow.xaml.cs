@@ -70,6 +70,17 @@ public sealed partial class MiniWindow : Window
 
         ApplyBackdropStyle(backdropStyle);
 
+        if (Content is FrameworkElement root)
+        {
+            root.Loaded += (_, _) =>
+            {
+                if (_pendingBackdropStyle < 0) return;
+                var style = _pendingBackdropStyle;
+                _pendingBackdropStyle = -1;
+                ApplyBackdropStyle(style);
+            };
+        }
+
         WindowChrome.SetToolWindow(_hwnd);
         WindowChrome.SetRoundCorner(_hwnd);
         WindowChrome.RemoveNonClientFrame(_hwnd);
@@ -102,8 +113,16 @@ public sealed partial class MiniWindow : Window
         };
     }
 
+    private int _pendingBackdropStyle = -1;
+
     public void ApplyBackdropStyle(int style)
     {
+        if (Content is not FrameworkElement root || !root.IsLoaded)
+        {
+            _pendingBackdropStyle = style;
+            return;
+        }
+
         try
         {
             switch (style)
@@ -164,18 +183,9 @@ public sealed partial class MiniWindow : Window
         _state = VisState.Showing;
 
         _targetRect = DpiLayout.ComputeBottomRight(_appWindow, DesignWidth, DesignHeight, MarginRight, MarginBottom);
-        var hiddenRect = SlideMath.Hidden(_targetRect, SlideDirection.BottomUp);
 
-        Windows.Graphics.RectInt32 start = hiddenRect;
-        if (!wasHidden)
-        {
-            var current = DpiLayout.GetCurrentRect(_hwnd);
-            if (current.Width > 0 && current.Height > 0) start = current;
-        }
-        else
-        {
-            _appWindow.MoveAndResize(start);
-        }
+        if (wasHidden)
+            _appWindow.MoveAndResize(SlideMath.Hidden(_targetRect, SlideDirection.BottomUp));
 
         WindowChrome.SetWindowAlpha(_hwnd, 255);
         _appWindow.Show();
@@ -183,8 +193,7 @@ public sealed partial class MiniWindow : Window
         // 必须最后插到任务栏下方：任务栏遮住窗口，滑动时才有从任务栏后钻出的观感。
         WindowChrome.PlaceBelowTaskbar(_hwnd);
 
-        // 呼出：fast-out / slow-in，末尾缓缓减速，对齐 Fluent 展开曲线。
-        _slider.Animate(start, _targetRect, 255, 255, ShowDurationMs, SlideEasing.EaseOut, OnShowCompleted);
+        _slider.Animate(_targetRect, AnimationSettings.Scale(ShowDurationMs), easeIn: false, OnShowCompleted);
 
         _statsTimer.Start();
         _ = Panel.ViewModel.LoadAsync();
@@ -204,16 +213,13 @@ public sealed partial class MiniWindow : Window
         _statsTimer.Stop();
 
         _targetRect = DpiLayout.ComputeBottomRight(_appWindow, DesignWidth, DesignHeight, MarginRight, MarginBottom);
-        var hiddenRect = SlideMath.Hidden(_targetRect, SlideDirection.BottomUp);
-
-        var current = DpiLayout.GetCurrentRect(_hwnd);
-        if (current.Width <= 0 || current.Height <= 0) current = _targetRect;
 
         // 收起前把窗口插回任务栏下方：向下滑时被任务栏遮住，产生从任务栏后藏入的观感。
         WindowChrome.PlaceBelowTaskbar(_hwnd);
 
-        // 收起：反向曲线，开始缓缓起步，对齐 Fluent 退出动画。
-        _slider.Animate(current, hiddenRect, 255, 255, HideDurationMs, SlideEasing.EaseIn, OnHideCompleted);
+        _slider.Animate(
+            SlideMath.Hidden(_targetRect, SlideDirection.BottomUp),
+            AnimationSettings.Scale(HideDurationMs), easeIn: true, OnHideCompleted);
     }
 
     private void OnHideCompleted()
@@ -255,20 +261,19 @@ public sealed partial class MiniWindow : Window
         _dragging = false;
         GetCursorPos(out var p);
         int dy = p.Y - _dragStartCursorY;
-        var current = DpiLayout.GetCurrentRect(_hwnd);
 
         if (dy >= _dragStartRect.Height * DragDismissThresholdRatio)
-            DismissFromDrag(current);
+            DismissFromDrag();
         else
-            SnapBackFromDrag(current);
+            SnapBackFromDrag();
     }
 
-    private void DismissFromDrag(Windows.Graphics.RectInt32 current)
+    private void DismissFromDrag()
     {
         _statsTimer.Stop();
         WindowChrome.PlaceBelowTaskbar(_hwnd);
-        var hidden = SlideMath.Hidden(current, SlideDirection.BottomUp);
-        _slider.Animate(current, hidden, 255, 255, 240, SlideEasing.EaseIn, () =>
+        var hidden = SlideMath.Hidden(_targetRect, SlideDirection.BottomUp);
+        _slider.Animate(hidden, AnimationSettings.Scale(240), easeIn: true, () =>
         {
             _state = VisState.Hidden;
             _appWindow.Hide();
@@ -280,8 +285,8 @@ public sealed partial class MiniWindow : Window
         });
     }
 
-    private void SnapBackFromDrag(Windows.Graphics.RectInt32 current)
-        => _slider.Animate(current, _targetRect, 255, 255, 220, SlideEasing.EaseOut, null);
+    private void SnapBackFromDrag()
+        => _slider.Animate(_targetRect, AnimationSettings.Scale(220), easeIn: false, null);
 
     private void OpenFullPanel()
     {

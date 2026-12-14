@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="PanelTileBackgroundBrush" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="PanelTileStrokeBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="PanelDividerBrush" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="PanelTileHoverBrush" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="PanelTilePressedBrush" Color="#26FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="PanelTileBackgroundBrush" Color="#08000000" />
+            <SolidColorBrush x:Key="PanelTileStrokeBrush" Color="#18000000" />
+            <SolidColorBrush x:Key="PanelDividerBrush" Color="#18000000" />
+            <SolidColorBrush x:Key="PanelTileHoverBrush" Color="#1A000000" />
+            <SolidColorBrush x:Key="PanelTilePressedBrush" Color="#26000000" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="PanelTileBackgroundBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="PanelTileStrokeBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="PanelDividerBrush" Color="#FFFFFFFF" />
+            <SolidColorBrush x:Key="PanelTileHoverBrush" Color="#33FFFFFF" />
+            <SolidColorBrush x:Key="PanelTilePressedBrush" Color="#4CFFFFFF" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <Style x:Key="PanelCardStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource PanelTileBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource PanelTileStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
+</ResourceDictionary>

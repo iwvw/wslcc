@@ -11,39 +11,26 @@ internal enum SlideDirection
     RightToLeft,
 }
 
-internal enum SlideEasing
-{
-    /// <summary>展开：fast-out / slow-in，末尾缓缓减速（对应 Fluent cubic-bezier(0,0,0,1)）。</summary>
-    EaseOut,
-
-    /// <summary>收起：反向曲线，开始缓缓起步、末尾完成。</summary>
-    EaseIn,
-}
-
 internal static class SlideMath
 {
-    private const int Overshoot = 24;
+    public const int Overshoot = 20;
 
-    public static RectInt32 Hidden(RectInt32 target, SlideDirection direction)
+    public static RectInt32 Hidden(RectInt32 target, SlideDirection direction) => direction switch
     {
-        return direction switch
-        {
-            SlideDirection.BottomUp => new RectInt32(
-                target.X, target.Y + target.Height + Overshoot, target.Width, target.Height),
-            SlideDirection.RightToLeft => new RectInt32(
-                target.X + target.Width + Overshoot, target.Y, target.Width, target.Height),
-            _ => target,
-        };
-    }
-
-    public static double Ease(double t, SlideEasing easing) => easing switch
-    {
-        SlideEasing.EaseIn => EaseInCubic(t),
-        _ => EaseOutCubic(t),
+        SlideDirection.BottomUp => new RectInt32(
+            target.X, target.Y + target.Height + Overshoot, target.Width, target.Height),
+        SlideDirection.RightToLeft => new RectInt32(
+            target.X + target.Width + Overshoot, target.Y, target.Width, target.Height),
+        _ => target,
     };
 
-    public static double EaseOutCubic(double t) => 1 - Math.Pow(1 - t, 3);
-    public static double EaseInCubic(double t) => t * t * t;
+    public static double EaseOutCubic(double t)
+    {
+        double inv = 1 - t;
+        return 1 - inv * inv * inv;
+    }
+
+    public static double EaseInQuad(double t) => t * t;
 }
 
 internal sealed class WindowSlider : IDisposable
@@ -51,6 +38,11 @@ internal sealed class WindowSlider : IDisposable
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
+    private const uint SWP_NOOWNERZORDER = 0x0200;
+    private const uint SWP_NOSENDCHANGING = 0x0400;
+    private const uint SWP_ASYNCWINDOWPOS = 0x4000;
+
+    private const int MinDurationMs = 140;
 
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueue _dispatcher;
@@ -58,12 +50,9 @@ internal sealed class WindowSlider : IDisposable
     private readonly AutoResetEvent _signal = new(false);
     private readonly Thread _worker;
 
-    private RectInt32 _from;
     private RectInt32 _to;
-    private int _fromAlpha;
-    private int _toAlpha;
     private int _durationMs;
-    private SlideEasing _easing;
+    private bool _easeIn;
     private Action? _onCompleted;
     private int _generation;
     private volatile bool _hasRequest;
@@ -82,30 +71,22 @@ internal sealed class WindowSlider : IDisposable
         _worker.Start();
     }
 
-    public bool IsAnimating { get; private set; }
+    public bool IsRunning => _hasRequest;
 
-    public void Animate(RectInt32 from, RectInt32 to, int durationMs, SlideEasing easing, Action? onCompleted)
-        => Animate(from, to, 255, 255, durationMs, easing, onCompleted);
-
-    public void Animate(RectInt32 from, RectInt32 to, int fromAlpha, int toAlpha,
-        int durationMs, SlideEasing easing, Action? onCompleted)
+    public void Animate(RectInt32 to, int durationMs, bool easeIn, Action? onCompleted)
     {
         lock (_gate)
         {
             _generation++;
-            _from = from;
             _to = to;
-            _fromAlpha = fromAlpha;
-            _toAlpha = toAlpha;
-            _durationMs = durationMs;
-            _easing = easing;
+            _durationMs = durationMs <= 0 ? 0 : Math.Max(MinDurationMs, durationMs);
+            _easeIn = easeIn;
             _onCompleted = onCompleted;
             _hasRequest = true;
         }
         _signal.Set();
     }
 
-    /// <summary>中断当前动画并清除完成回调（拖动手势接管时调用）。</summary>
     public void Cancel()
     {
         lock (_gate)
@@ -127,116 +108,158 @@ internal sealed class WindowSlider : IDisposable
 
     private void WorkerLoop()
     {
+        while (!_disposed)
+        {
+            if (!_hasRequest)
+            {
+                _signal.WaitOne(250);
+                continue;
+            }
+
+            RectInt32 to;
+            int durationMs;
+            int generation;
+            bool easeIn;
+            Action? onCompleted;
+
+            lock (_gate)
+            {
+                if (!_hasRequest || _disposed) continue;
+                to = _to;
+                durationMs = _durationMs;
+                easeIn = _easeIn;
+                generation = _generation;
+                onCompleted = _onCompleted;
+            }
+
+            bool finished = RunAnimation(generation, to, durationMs, easeIn);
+
+            if (!finished)
+            {
+                _signal.Reset();
+                continue;
+            }
+
+            lock (_gate)
+            {
+                if (generation != _generation) continue;
+                _hasRequest = false;
+                _onCompleted = null;
+            }
+
+            if (onCompleted is not null)
+                _ = _dispatcher.TryEnqueue(() => onCompleted());
+        }
+    }
+
+    private bool RunAnimation(int generation, RectInt32 to, int durationMs, bool easeIn)
+    {
+        RectInt32 from = DpiLayout.GetCurrentRect(_hwnd);
+        if (from.Width <= 0 || from.Height <= 0) from = to;
+
+        double dx = to.X - from.X;
+        double dy = to.Y - from.Y;
+        double dw = to.Width - from.Width;
+        double dh = to.Height - from.Height;
+
+        bool sizeFixed = dw == 0 && dh == 0;
+
+        if (Math.Abs(dx) < 1 && Math.Abs(dy) < 1 && Math.Abs(dw) < 1 && Math.Abs(dh) < 1)
+        {
+            ApplyFrame(to, async: false, sizeFixed);
+            return true;
+        }
+
+        if (durationMs <= 0)
+        {
+            ApplyFrame(to, async: false, sizeFixed);
+            return true;
+        }
+
+        bool vertical = Math.Abs(dy) >= Math.Abs(dx);
+        double reference = vertical
+            ? to.Height + SlideMath.Overshoot
+            : to.Width + SlideMath.Overshoot;
+
+        double distance = vertical ? Math.Abs(dy) : Math.Abs(dx);
+        double ratio = reference > 0 ? Math.Min(1.0, distance / reference) : 1.0;
+        int effective = Math.Clamp((int)Math.Round(durationMs * ratio), MinDurationMs, durationMs);
+
         _ = timeBeginPeriod(1);
         try
         {
-            while (!_disposed)
+            WaitNextVSync();
+
+            var clock = Stopwatch.StartNew();
+            RectInt32 lastRect = from;
+
+            while (true)
             {
-                if (!_hasRequest)
-                {
-                    _signal.WaitOne(250);
-                    continue;
-                }
-
-                RectInt32 from, to;
-                int fromAlpha, toAlpha, durationMs, generation;
-                SlideEasing easing;
-                Action? onCompleted;
                 lock (_gate)
                 {
-                    if (!_hasRequest || _disposed) continue;
-                    from = _from;
-                    to = _to;
-                    fromAlpha = _fromAlpha;
-                    toAlpha = _toAlpha;
-                    durationMs = _durationMs;
-                    easing = _easing;
-                    generation = _generation;
-                    onCompleted = _onCompleted;
+                    if (generation != _generation || _disposed) return false;
                 }
 
-                IsAnimating = true;
-                bool finished = RunAnimation(generation, from, to, fromAlpha, toAlpha, durationMs, easing);
-
-                if (!finished)
+                double progress = clock.Elapsed.TotalMilliseconds / effective;
+                if (progress >= 1.0)
                 {
-                    _signal.Reset();
-                    continue;
+                    ApplyFrame(to, async: false, sizeFixed);
+                    return true;
                 }
 
-                lock (_gate)
+                double eased = easeIn ? SlideMath.EaseInQuad(progress) : SlideMath.EaseOutCubic(progress);
+
+                var rect = new RectInt32(
+                    (int)Math.Round(from.X + dx * eased),
+                    (int)Math.Round(from.Y + dy * eased),
+                    (int)Math.Round(from.Width + dw * eased),
+                    (int)Math.Round(from.Height + dh * eased));
+
+                if (rect.X != lastRect.X || rect.Y != lastRect.Y
+                    || rect.Width != lastRect.Width || rect.Height != lastRect.Height)
                 {
-                    if (generation != _generation) continue;
-                    _hasRequest = false;
-                    _onCompleted = null;
+                    ApplyFrame(rect, async: true, sizeFixed);
+                    lastRect = rect;
                 }
 
-                IsAnimating = false;
-                if (onCompleted is not null)
-                {
-                    _dispatcher.TryEnqueue(() => onCompleted());
-                }
+                WaitNextVSync();
             }
         }
         finally
         {
             _ = timeEndPeriod(1);
-            IsAnimating = false;
         }
     }
 
-    private bool RunAnimation(int generation, RectInt32 from, RectInt32 to,
-        int fromAlpha, int toAlpha, int durationMs, SlideEasing easing)
+    private static void WaitNextVSync()
     {
-        bool positionMoves = from.X != to.X || from.Y != to.Y;
-        bool alphaMoves = fromAlpha != toAlpha;
-
-        ApplyFrame(from, fromAlpha, alphaMoves);
-
-        if (durationMs <= 0 || (!positionMoves && !alphaMoves))
+        long start = Stopwatch.GetTimestamp();
+        int hr = DwmFlush();
+        if (hr != 0)
         {
-            ApplyFrame(to, toAlpha, alphaMoves);
-            return true;
+            Thread.Sleep(4);
+            return;
         }
 
-        var sw = Stopwatch.StartNew();
-        while (true)
-        {
-            lock (_gate)
-            {
-                if (generation != _generation || _disposed) return false;
-            }
-
-            double progress = Math.Min(1.0, sw.Elapsed.TotalMilliseconds / durationMs);
-            double eased = SlideMath.Ease(progress, easing);
-
-            int x = (int)Math.Round(from.X + (to.X - from.X) * eased);
-            int y = (int)Math.Round(from.Y + (to.Y - from.Y) * eased);
-            int alpha = (int)Math.Round(fromAlpha + (toAlpha - fromAlpha) * eased);
-            ApplyFrame(new RectInt32(x, y, to.Width, to.Height), alpha, alphaMoves);
-
-            if (progress >= 1.0) break;
-            if (DwmFlush() != 0) Thread.Sleep(2);
-        }
-
-        ApplyFrame(to, toAlpha, alphaMoves);
-        return true;
+        double elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+        if (elapsedMs < 1.5)
+            Thread.Sleep(4);
     }
 
-    // 仅在需要淡入淡出时才设置分层窗口 alpha：WS_EX_LAYERED 会让 Mica/亚克力背景失效。
-    private void ApplyFrame(RectInt32 rect, int alpha, bool applyAlpha)
+    private void ApplyFrame(RectInt32 rect, bool async, bool sizeFixed)
     {
-        _ = SetWindowPos(_hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        if (applyAlpha) WindowChrome.SetWindowAlpha(_hwnd, alpha);
-    }
+        uint flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+        if (async) flags |= SWP_ASYNCWINDOWPOS | SWP_NOSENDCHANGING;
+        if (sizeFixed) flags |= SWP_NOSIZE;
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
-        int X, int Y, int cx, int cy, uint uFlags);
+        _ = SetWindowPos(_hwnd, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, flags);
+    }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     [DllImport("winmm.dll")]
     private static extern uint timeBeginPeriod(uint uPeriod);

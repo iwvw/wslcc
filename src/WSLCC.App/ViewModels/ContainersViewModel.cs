@@ -105,22 +105,48 @@ public partial class ContainersViewModel : ObservableObject
         }
     }
 
-    public AsyncRelayCommand RefreshCommand => new(LoadAsync);
+    public AsyncRelayCommand RefreshCommand => new(() => LoadAsync(forceFull: true));
 
-    public async Task LoadAsync()
+    private bool _hasLoadedOnce;
+
+    public async Task LoadAsync() => await LoadAsync(forceFull: false);
+
+    public async Task LoadAsync(bool forceFull)
     {
-        IsLoading = true;
+        // 首次进入或用户主动刷新才显示骨架屏；从其它页面返回时走软刷新，
+        // 保留现有列表与滚动位置，只更新数据，避免闪一下加载中。
+        var fullRefresh = forceFull || !_hasLoadedOnce;
+        if (fullRefresh) IsLoading = true;
         HasError = false;
+
         try
         {
             var list = await _containers.ListAsync();
-            var stats = await _containers.GetStatsAsync();
+
+            // 软刷新时统计失败不应影响列表展示，单独兜住。
+            IReadOnlyDictionary<string, ContainerStats> stats;
+            try
+            {
+                stats = await _containers.GetStatsAsync();
+            }
+            catch (Exception ex)
+            {
+                stats = new Dictionary<string, ContainerStats>(StringComparer.OrdinalIgnoreCase);
+                if (ex.Message != _lastStatsError)
+                {
+                    _lastStatsError = ex.Message;
+                    global::WSLCC_App.App.WriteLog($"容器统计获取失败：{ex}");
+                    CheckReparseWarning(ex.Message);
+                }
+            }
+
             var snapshotPorts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var snap in await _history.QueryLatestSnapshotsAsync())
             {
                 if (!string.IsNullOrEmpty(snap.Ports))
                     snapshotPorts[snap.Name] = snap.Ports;
             }
+
             MergeContainers(list, snapshotPorts);
             foreach (var item in Containers)
             {
@@ -128,6 +154,7 @@ public partial class ContainersViewModel : ObservableObject
                 item.UpdateStats(stat);
             }
             HasContainers = Containers.Count > 0;
+            _hasLoadedOnce = true;
             _ = ResolveIconsAsync();
         }
         catch (Exception ex)
@@ -136,7 +163,7 @@ public partial class ContainersViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
+            if (fullRefresh) IsLoading = false;
         }
     }
 
@@ -311,9 +338,7 @@ public partial class ContainersViewModel : ObservableObject
             || text.Contains("不受信任的装入点", StringComparison.OrdinalIgnoreCase)
             || text.Contains("untrusted mount point", StringComparison.OrdinalIgnoreCase);
         var paths = reparse
-            ? WslcPathDiagnostics.DetectUntrustedReparsePoints(
-                WslcPathDiagnostics.SettingsDirectory,
-                WslcHost.DefaultStoragePath)
+            ? WslcStorageLocations.DetectReparsePoints()
             : [];
         if (!reparse && paths.Count == 0)
         {

@@ -27,7 +27,8 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        // 半高标题栏：Standard 为常规高度（约 32px），Tall 为 48px。
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
@@ -35,6 +36,7 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumHeight = 640;
         }
         _ = InitializeAppearanceAsync();
+        _ = RestoreNavLayoutAsync();
         NavFrame.Navigate(typeof(HomePage));
 
         CreateTrayIcon();
@@ -42,7 +44,20 @@ public sealed partial class MainWindow : Window
 
         Activated += (_, _) => RestorePageContent();
         AppWindow.Closing += OnAppWindowClosing;
+
+        if (Content is FrameworkElement root)
+        {
+            root.Loaded += (_, _) =>
+            {
+                if (_pendingBackdropStyle < 0) return;
+                var style = _pendingBackdropStyle;
+                _pendingBackdropStyle = -1;
+                ApplyBackdropStyle(style);
+            };
+        }
     }
+
+    private int _pendingBackdropStyle = -1;
 
     private void CreateTrayIcon()
     {
@@ -274,13 +289,23 @@ public sealed partial class MainWindow : Window
         ShowAndActivate();
     }
 
+    private bool _suppressNavNavigation;
+
     private void SelectNavItem(string tag)
     {
         foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
         {
             if (item.Tag is string value && value == tag)
             {
-                NavView.SelectedItem = item;
+                _suppressNavNavigation = true;
+                try
+                {
+                    NavView.SelectedItem = item;
+                }
+                finally
+                {
+                    _suppressNavNavigation = false;
+                }
                 return;
             }
         }
@@ -291,6 +316,7 @@ public sealed partial class MainWindow : Window
     private void ShowSettings()
     {
         RestorePageContent();
+        ClearNavSelection();
         NavFrame.Navigate(typeof(SettingsPage));
         ShowAndActivate();
     }
@@ -326,6 +352,12 @@ public sealed partial class MainWindow : Window
     /// <summary>背景材质：0=亚克力，1=Mica，2=纯色。不支持的会回退。</summary>
     public void ApplyBackdropStyle(int style)
     {
+        if (Content is not FrameworkElement root || !root.IsLoaded)
+        {
+            _pendingBackdropStyle = style;
+            return;
+        }
+
         try
         {
             switch (style)
@@ -366,10 +398,73 @@ public sealed partial class MainWindow : Window
     }
 
     public void NavigateToLogs(string containerName)
-        => NavFrame.Navigate(typeof(LogsPage), containerName);
+    {
+        // 同步导航选中项：否则选中项仍停在「容器」，
+        // 用户再点「容器」时 SelectionChanged 不触发，会卡在日志页无法退出。
+        SelectNavItem("logs");
+        NavFrame.Navigate(typeof(LogsPage), containerName);
+    }
+
+    public void NavigateToDataManagement()
+    {
+        RestorePageContent();
+        // 该页不在导航栏，清空选中项，保证之后点任意导航项都能触发跳转。
+        ClearNavSelection();
+        NavFrame.Navigate(typeof(DataManagementPage));
+        ShowAndActivate();
+    }
+
+    public void NavigateToHome()
+    {
+        SelectNavItem("home");
+        NavFrame.Navigate(typeof(HomePage));
+    }
+
+    public void ShowOnboarding()
+    {
+        RestorePageContent();
+        ClearNavSelection();
+        NavFrame.Navigate(typeof(OnboardingPage));
+        ShowAndActivate();
+    }
+
+    private void ClearNavSelection()
+    {
+        _suppressNavNavigation = true;
+        try
+        {
+            NavView.SelectedItem = null;
+        }
+        finally
+        {
+            _suppressNavNavigation = false;
+        }
+    }
+
+    public void ApplyNavLayout(bool isTop)
+    {
+        NavView.PaneDisplayMode = isTop ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
+        _ = WslcHost.Default.Settings.SetNavLayoutAsync(isTop ? "top" : "left");
+    }
+
+    private async Task RestoreNavLayoutAsync()
+    {
+        try
+        {
+            var layout = await WslcHost.Default.Settings.GetNavLayoutAsync().ConfigureAwait(true);
+            NavView.PaneDisplayMode = layout == "top"
+                ? NavigationViewPaneDisplayMode.Top
+                : NavigationViewPaneDisplayMode.Left;
+        }
+        catch (Exception ex)
+        {
+            App.WriteLog($"恢复导航布局失败：{ex}");
+        }
+    }
 
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_suppressNavNavigation) return;
         if (args.IsSettingsSelected)
         {
             NavFrame.Navigate(typeof(SettingsPage));

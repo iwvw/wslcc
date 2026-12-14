@@ -45,14 +45,22 @@ public sealed class WslcHost
 
     public IWslcSettingsFileService SettingsFile { get; }
 
+    public IWslcProvisioningService Provisioning { get; }
+
+    public IWslcDataManagementService DataManagement { get; }
+
     public INetworkService Networks { get; }
 
     public IWslcPruneService Prune { get; }
 
     public const string SessionName = "";
 
+    /// <summary>
+    /// 官方默认存储基目录。wslc 文档：storagePath 缺省为 %LOCALAPPDATA%，
+    /// VHDX 位于 &lt;storagePath&gt;\wslc\sessions\&lt;session&gt;\storage.vhdx。
+    /// </summary>
     public static string DefaultStoragePath
-        => Path.Combine(global::System.Environment.GetFolderPath(global::System.Environment.SpecialFolder.LocalApplicationData), "WslcData");
+        => global::System.Environment.GetFolderPath(global::System.Environment.SpecialFolder.LocalApplicationData);
 
     public WslcHost(string? databasePath = null)
     {
@@ -80,11 +88,15 @@ public sealed class WslcHost
         Events = new WslcEventService(Runner, Capabilities);
         Compose = new WslcComposeService(Containers, Audit, composeDeployments, Settings, Images);
         Volumes = new WslcVolumeService(Runner, Audit);
-        Networks = new WslcNetworkService(Runner, Audit);
+        Networks = new WslcNetworkService(Runner, Audit, Capabilities);
         Prune = new WslcPruneService(Runner, Audit);
         Update = new WslcUpdateService();
         Install = new WslcInstallService(Runner);
         Startup = new WslcStartupService();
+
+        var elevated = new ElevatedRunner();
+        Provisioning = new WslcProvisioningService(Runner, elevated, Install, SettingsFile);
+        DataManagement = new WslcDataManagementService(SettingsFile);
     }
 
     public async Task InitializeAsync()

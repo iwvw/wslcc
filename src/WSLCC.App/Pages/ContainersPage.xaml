@@ -101,21 +101,17 @@
                 </GridView.ItemContainerStyle>
                 <GridView.ItemTemplate>
                     <DataTemplate x:DataType="vm:ContainerItemViewModel">
-                        <Border
+                        <Grid
                             Width="320"
                             MinHeight="128"
                             Padding="14,12"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6">
+                            Style="{StaticResource CardStyle}">
 <Grid RowSpacing="8">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
@@ -186,16 +182,8 @@
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="{x:Bind ResourceText, Mode=OneWay}" />
 
-                                <Border
+                                <StackPanel
                                     Grid.Row="4"
-                                    Height="1"
-                                    Margin="0,6,0,6"
-                                    VerticalAlignment="Center"
-                                    HorizontalAlignment="Stretch"
-                                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-<StackPanel
-                                    Grid.Row="5"
                                     HorizontalAlignment="Left"
                                     Orientation="Horizontal"
                                     Spacing="4">
@@ -240,7 +228,7 @@
                                         Tag="delete" />
                                 </StackPanel>
                             </Grid>
-                        </Border>
+                        </Grid>
                     </DataTemplate>
 </GridView.ItemTemplate>
             </GridView>

@@ -37,9 +37,43 @@
                     Orientation="Horizontal"
                     Spacing="8"
                     VerticalAlignment="Center">
+                    <ProgressRing
+                        Width="18"
+                        Height="18"
+                        IsActive="{x:Bind ViewModel.IsWslBusy, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsWslBusy, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                    <Button
+                        Click="StartWsl_Click"
+                        IsEnabled="{x:Bind ViewModel.IsWslBusy, Mode=OneWay, Converter={StaticResource InverseBool}}"
+                        ToolTipService.ToolTip="启动 WSL 与容器会话">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="12" Glyph="&#xE768;" />
+                            <TextBlock Text="启动 WSL" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Click="RestartWsl_Click"
+                        IsEnabled="{x:Bind ViewModel.IsWslBusy, Mode=OneWay, Converter={StaticResource InverseBool}}"
+                        ToolTipService.ToolTip="彻底关闭并重新启动 WSL 虚拟机">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="12" Glyph="&#xE777;" />
+                            <TextBlock Text="重启 WSL" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Click="ShutdownWsl_Click"
+                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        IsEnabled="{x:Bind ViewModel.IsWslBusy, Mode=OneWay, Converter={StaticResource InverseBool}}"
+                        ToolTipService.ToolTip="执行 wsl --shutdown，彻底退出所有 WSL 发行版与容器会话">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="12" Glyph="&#xE7E8;" />
+                            <TextBlock Text="彻底退出 WSL" />
+                        </StackPanel>
+                    </Button>
                     <Button
                         Command="{x:Bind ViewModel.RefreshCommand}"
-                        Content="刷新" />
+                        Content="刷新"
+                        IsEnabled="{x:Bind ViewModel.IsWslBusy, Mode=OneWay, Converter={StaticResource InverseBool}}" />
                 </StackPanel>
             </Grid>
 
@@ -47,14 +81,14 @@
                 <InfoBar
                     x:Name="ErrorBar"
                     IsClosable="True"
-                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=TwoWay}"
                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                     Severity="Error"
                     Title="操作失败" />
 
                 <InfoBar
                     IsClosable="True"
-                    IsOpen="{x:Bind ViewModel.HasStatus, Mode=OneWay}"
+                    IsOpen="{x:Bind ViewModel.HasStatus, Mode=TwoWay}"
                     Message="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     Severity="Success"
                     Title="完成" />
