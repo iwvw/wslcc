@@ -8,7 +8,7 @@ public interface INetworkService
 {
     Task<IReadOnlyList<NetworkItem>> ListAsync(CancellationToken ct = default);
     Task CreateAsync(string name, string? driver, IReadOnlyList<string> options, IReadOnlyList<string> labels,
-        string? subnet, string? gateway, string? ipRange, bool @internal, CancellationToken ct = default);
+        string? subnet, string? gateway, string? ipRange, bool @internal, bool ipv6, CancellationToken ct = default);
     Task RemoveAsync(string name, bool force = false, CancellationToken ct = default);
     Task ConnectAsync(string network, string container, IReadOnlyList<string> aliases, string? ip, CancellationToken ct = default);
     Task DisconnectAsync(string network, string container, bool force = false, CancellationToken ct = default);
@@ -20,11 +20,13 @@ public sealed class WslcNetworkService : INetworkService
 {
     private readonly WslcRunner _runner;
     private readonly IWslcAuditService _audit;
+    private readonly IWslcCapabilities _capabilities;
 
-    public WslcNetworkService(WslcRunner runner, IWslcAuditService audit)
+    public WslcNetworkService(WslcRunner runner, IWslcAuditService audit, IWslcCapabilities capabilities)
     {
         _runner = runner;
         _audit = audit;
+        _capabilities = capabilities;
     }
 
     public async Task<IReadOnlyList<NetworkItem>> ListAsync(CancellationToken ct = default)
@@ -34,7 +36,7 @@ public sealed class WslcNetworkService : INetworkService
     }
 
     public async Task CreateAsync(string name, string? driver, IReadOnlyList<string> options, IReadOnlyList<string> labels,
-        string? subnet, string? gateway, string? ipRange, bool @internal, CancellationToken ct = default)
+        string? subnet, string? gateway, string? ipRange, bool @internal, bool ipv6, CancellationToken ct = default)
     {
         var args = new List<string> { "network", "create" };
         if (!string.IsNullOrWhiteSpace(driver)) { args.Add("-d"); args.Add(driver.Trim()); }
@@ -44,6 +46,8 @@ public sealed class WslcNetworkService : INetworkService
         if (!string.IsNullOrWhiteSpace(gateway)) { args.Add("--gateway"); args.Add(gateway.Trim()); }
         if (!string.IsNullOrWhiteSpace(ipRange)) { args.Add("--ip-range"); args.Add(ipRange.Trim()); }
         if (@internal) args.Add("--internal");
+        if (ipv6 && await _capabilities.SupportsAsync(WslcFeature.NetworkIpv6, ct).ConfigureAwait(false))
+            args.Add("--ipv6");
         args.Add(name);
         await ExecuteAsync(args, "network", "create", name, ct).ConfigureAwait(false);
     }
@@ -59,7 +63,7 @@ public sealed class WslcNetworkService : INetworkService
     public async Task ConnectAsync(string network, string container, IReadOnlyList<string> aliases, string? ip, CancellationToken ct = default)
     {
         var args = new List<string> { "network", "connect" };
-        foreach (var alias in aliases) { args.Add("--alias"); args.Add(alias); }
+        foreach (var alias in aliases) { args.Add("--network-alias"); args.Add(alias); }
         if (!string.IsNullOrWhiteSpace(ip)) { args.Add("--ip"); args.Add(ip.Trim()); }
         args.Add(network);
         args.Add(container);

@@ -53,7 +53,7 @@ public partial class NetworksViewModel : ObservableObject
         }
     }
 
-    public async Task CreateAsync(string name, string? driver, string? subnet, string? gateway, string? ipRange, bool @internal)
+    public async Task CreateAsync(string name, string? driver, string? subnet, string? gateway, string? ipRange, bool @internal, bool ipv6)
     {
         try
         {
@@ -65,7 +65,8 @@ public partial class NetworksViewModel : ObservableObject
                 string.IsNullOrWhiteSpace(subnet) ? null : subnet,
                 string.IsNullOrWhiteSpace(gateway) ? null : gateway,
                 string.IsNullOrWhiteSpace(ipRange) ? null : ipRange,
-                @internal);
+                @internal,
+                ipv6);
             await LoadAsync();
         }
         catch (Exception ex)

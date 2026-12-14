@@ -35,4 +35,7 @@ public sealed record ContainerCreateOptions(
     string? Domainname = null,
     IReadOnlyList<string>? NetworkAliases = null,
     bool PublishAll = false,
-    bool NoHealthcheck = false);
+    bool NoHealthcheck = false,
+    IReadOnlyList<string>? CapAdd = null,
+    IReadOnlyList<string>? CapDrop = null,
+    string? Restart = null);

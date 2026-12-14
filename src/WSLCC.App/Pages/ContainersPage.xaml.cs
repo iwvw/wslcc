@@ -402,6 +402,13 @@ public sealed partial class ContainersPage : Page
         var networkAliasBox = new TextBox { Header = L.Get("ContainersPage.CreateNetworkAliasPlaceholder") };
         var noHealthcheckBox = new CheckBox { Content = L.Get("ContainersPage.CreateNoHealthcheck") };
         var publishAllBox = new CheckBox { Content = L.Get("ContainersPage.CreatePublishAll") };
+        var capAddBox = new TextBox { Header = L.Get("ContainersPage.CreateCapAddPlaceholder") };
+        var capDropBox = new TextBox { Header = L.Get("ContainersPage.CreateCapDropPlaceholder") };
+        var restartBox = new ComboBox { Header = L.Get("ContainersPage.CreateRestartPlaceholder"), HorizontalAlignment = HorizontalAlignment.Stretch };
+        restartBox.Items.Add(L.Get("ContainersPage.CreateRestartDefault"));
+        restartBox.Items.Add("always");
+        restartBox.Items.Add("no");
+        restartBox.SelectedIndex = 0;
 
         var advancedPanel = new StackPanel { Spacing = 12 };
         advancedPanel.Children.Add(new TextBlock
@@ -413,7 +420,7 @@ public sealed partial class ContainersPage : Page
         {
             cpusBox, memoryBox, hostnameBox, domainnameBox, workdirBox, userBox, entrypointBox, networkBox,
             networkAliasBox, stopTimeoutBox, shmSizeBox, tmpfsBox, mountBox, envFileBox, gpusBox,
-            publishAllBox, noHealthcheckBox,
+            publishAllBox, noHealthcheckBox, capAddBox, capDropBox, restartBox,
             healthCmdBox, healthIntervalBox, healthTimeoutBox, healthRetriesBox, healthStartPeriodBox,
             dnsBox, ulimitsBox, pullBox,
         })
@@ -491,7 +498,10 @@ public sealed partial class ContainersPage : Page
             Domainname: Trim(domainnameBox.Text),
             NetworkAliases: SplitList(networkAliasBox.Text),
             PublishAll: publishAllBox.IsChecked == true,
-            NoHealthcheck: noHealthcheckBox.IsChecked == true);
+            NoHealthcheck: noHealthcheckBox.IsChecked == true,
+            CapAdd: SplitList(capAddBox.Text),
+            CapDrop: SplitList(capDropBox.Text),
+            Restart: restartBox.SelectedIndex switch { 1 => "always", 2 => "no", _ => null });
     }
 
     private static string? Trim(string? text)

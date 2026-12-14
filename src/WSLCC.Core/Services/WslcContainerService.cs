@@ -63,10 +63,14 @@ public sealed class WslcContainerService : IWslcContainerService
             force ? ["rm", "-f", nameOrId] : ["rm", nameOrId],
             nameOrId, ct, "remove");
 
-    public Task RunAsync(ContainerCreateOptions options, IProgress<string>? progress = null, CancellationToken ct = default)
-        => ExecuteAsync(BuildRunArgs(options), options.Name, ct, "run", progress);
+    public async Task RunAsync(ContainerCreateOptions options, IProgress<string>? progress = null, CancellationToken ct = default)
+    {
+        var supportsCapabilities = await _capabilities.SupportsAsync(WslcFeature.ContainerCapabilities, ct).ConfigureAwait(false);
+        var supportsRestart = await _capabilities.SupportsAsync(WslcFeature.ContainerRestartPolicy, ct).ConfigureAwait(false);
+        await ExecuteAsync(BuildRunArgs(options, supportsCapabilities, supportsRestart), options.Name, ct, "run", progress).ConfigureAwait(false);
+    }
 
-    private static List<string> BuildRunArgs(ContainerCreateOptions options)
+    private static List<string> BuildRunArgs(ContainerCreateOptions options, bool supportsCapabilities, bool supportsRestart)
     {
         var args = new List<string> { "run" };
         if (options.Detached) args.Add("-d");
@@ -116,6 +120,36 @@ public sealed class WslcContainerService : IWslcContainerService
         AddValue(args, "--health-start-period", options.HealthStartPeriod);
         if (options.NoHealthcheck) args.Add("--no-healthcheck");
         if (options.PublishAll) args.Add("-P");
+        if (supportsRestart && !string.IsNullOrWhiteSpace(options.Restart))
+        {
+            var restart = options.Restart.Trim();
+            var conflictsWithRemove = options.AutoRemove
+                && !restart.Equals("no", StringComparison.OrdinalIgnoreCase);
+            if (!conflictsWithRemove)
+            {
+                args.Add("--restart");
+                args.Add(restart);
+            }
+        }
+        if (supportsCapabilities)
+        {
+            if (options.CapAdd is { Count: > 0 })
+            {
+                foreach (var cap in options.CapAdd)
+                {
+                    args.Add("--cap-add");
+                    args.Add(cap);
+                }
+            }
+            if (options.CapDrop is { Count: > 0 })
+            {
+                foreach (var cap in options.CapDrop)
+                {
+                    args.Add("--cap-drop");
+                    args.Add(cap);
+                }
+            }
+        }
         if (options.Gpus)
         {
             args.Add("--gpus");

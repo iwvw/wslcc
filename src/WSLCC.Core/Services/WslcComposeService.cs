@@ -159,7 +159,9 @@ public sealed class WslcComposeService : IWslcComposeService
                 await _containers.RunAsync(options, progress, ct).ConfigureAwait(false);
                 await SafeRecordAsync(() => _deployments.AddAsync(projectName, service.Name, service.ContainerName, persistentPath)).ConfigureAwait(false);
                 await SafeRecordAsync(() => _audit.RecordAsync("compose", "deploy", $"{projectName}/{service.Name}", true, durationMs: ElapsedMs(started))).ConfigureAwait(false);
-                var restartNote = string.IsNullOrEmpty(service.Restart) ? string.Empty : $"（restart 策略 '{service.Restart}' 当前 wslc 不支持，未应用）";
+                var restartNote = IsUnsupportedRestartPolicy(service.Restart)
+                    ? $"（restart 策略 '{service.Restart}' 在 wslc 3.0.5 不受支持，仅接受 always/no，未应用）"
+                    : string.Empty;
                 results.Add(new ComposeDeploymentResult(service.Name, service.ContainerName, true, restartNote));
                 progress?.Report($"[{index}/{ordered.Count}] 已部署 {service.ContainerName} {restartNote}".Trim());
             }
@@ -211,7 +213,9 @@ public sealed class WslcComposeService : IWslcComposeService
                 await _containers.RunAsync(options, progress, ct).ConfigureAwait(false);
                 await SafeRecordAsync(() => _deployments.AddAsync(projectName, service.Name, service.ContainerName, composeFilePath)).ConfigureAwait(false);
                 await SafeRecordAsync(() => _audit.RecordAsync("compose", "deploy", $"{projectName}/{service.Name}", true, durationMs: ElapsedMs(started))).ConfigureAwait(false);
-                var restartNote = string.IsNullOrEmpty(service.Restart) ? string.Empty : $"（restart 策略 '{service.Restart}' 当前 wslc 不支持，未应用）";
+                var restartNote = IsUnsupportedRestartPolicy(service.Restart)
+                    ? $"（restart 策略 '{service.Restart}' 在 wslc 3.0.5 不受支持，仅接受 always/no，未应用）"
+                    : string.Empty;
                 results.Add(new ComposeDeploymentResult(service.Name, service.ContainerName, true, restartNote));
                 progress?.Report($"[{index}/{ordered.Count}] 已部署 {service.ContainerName} {restartNote}".Trim());
             }
@@ -710,8 +714,19 @@ public sealed class WslcComposeService : IWslcComposeService
                 [LabelProject] = projectName,
                 [LabelService] = service.Name,
             },
-            PullPolicy: forcePull ? "always" : "missing");
+            PullPolicy: forcePull ? "always" : "missing",
+            Restart: NormalizeRestartPolicy(service.Restart));
     }
+
+    private static string? NormalizeRestartPolicy(string? restart)
+    {
+        if (string.IsNullOrWhiteSpace(restart)) return null;
+        var value = restart.Trim().ToLowerInvariant();
+        return value is "always" or "no" ? value : null;
+    }
+
+    private static bool IsUnsupportedRestartPolicy(string? restart)
+        => !string.IsNullOrWhiteSpace(restart) && NormalizeRestartPolicy(restart) is null;
 
     /// <summary>
     /// 解析镜像引用：本地已有且未强制拉取时直接用原名（避免被加速源拼成不存在的仓库）；

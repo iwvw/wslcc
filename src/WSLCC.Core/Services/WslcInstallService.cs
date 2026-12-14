@@ -72,6 +72,8 @@ public sealed class WslcInstallService : IWslcInstallService
             {
                 foreach (var release in doc.RootElement.EnumerateArray())
                 {
+                    if (release.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True)
+                        continue;
                     if (!release.TryGetProperty("tag_name", out var tag)) continue;
                     var tagValue = tag.GetString();
                     if (string.IsNullOrWhiteSpace(tagValue)) continue;

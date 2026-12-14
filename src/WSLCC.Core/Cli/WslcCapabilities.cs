@@ -8,6 +8,9 @@ public enum WslcFeature
     PullAllTags,
     CopyFollowLink,
     Events,
+    ContainerCapabilities,
+    ContainerRestartPolicy,
+    NetworkIpv6,
 }
 
 public interface IWslcCapabilities
@@ -28,6 +31,9 @@ public sealed partial class WslcCapabilities : IWslcCapabilities
             [WslcFeature.PullAllTags] = new(2, 9, 13),
             [WslcFeature.CopyFollowLink] = new(2, 9, 13),
             [WslcFeature.Events] = new(2, 9, 13),
+            [WslcFeature.ContainerCapabilities] = new(3, 0, 5),
+            [WslcFeature.ContainerRestartPolicy] = new(3, 0, 5),
+            [WslcFeature.NetworkIpv6] = new(3, 0, 5),
         };
 
     private readonly WslcRunner _runner;

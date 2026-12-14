@@ -28,6 +28,7 @@ public sealed partial class NetworksPage : Page
         var gatewayBox = new TextBox { Header = L.Get("NetworksPage.CreateGatewayPlaceholder") };
         var ipRangeBox = new TextBox { Header = L.Get("NetworksPage.CreateIpRangePlaceholder") };
         var internalBox = new CheckBox { Content = L.Get("NetworksPage.CreateInternal") };
+        var ipv6Box = new CheckBox { Content = L.Get("NetworksPage.CreateIpv6") };
 
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(nameBox);
@@ -36,6 +37,7 @@ public sealed partial class NetworksPage : Page
         panel.Children.Add(gatewayBox);
         panel.Children.Add(ipRangeBox);
         panel.Children.Add(internalBox);
+        panel.Children.Add(ipv6Box);
 
         var dialog = new ContentDialog
         {
@@ -55,7 +57,8 @@ public sealed partial class NetworksPage : Page
             subnetBox.Text,
             gatewayBox.Text,
             ipRangeBox.Text,
-            internalBox.IsChecked == true);
+            internalBox.IsChecked == true,
+            ipv6Box.IsChecked == true);
     }
 
     private async void Prune_Click(object sender, RoutedEventArgs e)

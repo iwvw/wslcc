@@ -18,3 +18,6 @@
 | 0012 | 跟进官方 WSL 3.0.1（wslc 正式 GA） | Accepted |
 | 0013 | 发行版提供合并版（自包含）与分离版（框架依赖）两种模式 | Accepted |
 | 0014 | 识别并提示 wslc 数据目录为重解析点导致的 0x800701c0 | Accepted |
+| 0015 | 跟进官方 WSL / wslc 3.0.5 | Accepted |
+| 0016 | 吸收 Momomi / MechCtrl / BetterScene 的前端样式与优化 | Accepted |
+| 0017 | 初始化引导与 WSL 全盘托管 | Accepted |
